@@ -86,6 +86,11 @@ IO14 e IO21 están en el conector de expansión de la ES3C28P; el 5V y el GND se
 3. Entra en la vista en vivo: debe verse la imagen. Pulsa **Capturar** para reconocer.
 4. Diagnóstico, con la placa en tu WiFi (mira su IP en la lista de dispositivos de tu router): `http://IP_DE_LA_PLACA/status` muestra `cam_good` y `cam_bad` (paquetes correctos y erróneos); `cam_bad` debe ser 0.
 
+## Sin ESP32-CAM: usar la webcam del PC
+Alternativa por WiFi (más lenta y necesita el PC encendido):
+1. Compila el firmware con `#define PN_CAM_UART 0` (inicio de `esp32_bridge.ino`) y pon tu red y la IP del PC en `secrets.h` (`PN_PC_IP`).
+2. Con el PC en la misma red, ejecuta `python pc_camera_bridge.py` (sirve la cámara en el puerto 8765; necesita `opencv-python`).
+
 ## Problemas frecuentes
 | Síntoma | Causa probable |
 |---|---|

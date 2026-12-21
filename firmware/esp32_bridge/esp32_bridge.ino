@@ -1711,7 +1711,11 @@ void handleDebugCapture() {
   // touchscreen separately from the camera/inference pipeline.
   uiMode = UI_LIVE;
   doCapture();
-  server.send(200, "text/plain", haveResult ? "captura OK" : "captura sin resultado");
+  char b[160];
+  if (haveResult) snprintf(b, sizeof(b), "captura OK id=%d %.1f%% | id=%d %.1f%% | id=%d %.1f%% | desconocido=%.1f%% | %lu ms",
+                           resultIds[0] + 1, resultPct[0], resultIds[1] + 1, resultPct[1], resultIds[2] + 1, resultPct[2], unknownPct, (unsigned long)inferenceMs);
+  else snprintf(b, sizeof(b), "captura sin resultado | desconocido=%.1f%% | %lu ms", unknownPct, (unsigned long)inferenceMs);
+  server.send(200, "text/plain", b);
 }
 
 void handleSnapshot() {
