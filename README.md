@@ -5,9 +5,9 @@ Una **Pokédex de bolsillo que funciona sin internet**: apuntas la cámara a un 
 > Prototipo de aficionado. Funciona en hardware real, pero el reconocimiento no es perfecto (ver [Rendimiento](#rendimiento)).
 
 ## Qué hace
-- **Reconoce** los 151 Pokémon de Kanto (más una clase "desconocido") a partir de la cámara, todo en el propio chip (~200 ms por inferencia).
+- **Reconoce** con la cámara los **493 Pokémon (Kanto a Sinnoh)** con **dos redes pequeñas** que corren en el propio chip: una para Kanto (151) y otra para Johto, Hoenn y Sinnoh (152-493), cada una con su clase "desconocido" (~200 ms cada una, ~410 ms en total).
 - **Pokédex offline de 493 Pokémon (Kanto a Sinnoh, hasta Diamante/Perla)**: ficha, tipos, ataques del juego de origen de cada especie (Rojo/Azul, Oro/Plata, Rubí/Zafiro o Diamante/Perla) y cadena de evolución, con navegación táctil. Toca el título de una ficha para saltar a la siguiente generación.
-- **Reconocimiento por cámara**: sigue siendo de los **151 de Kanto**. Ampliarlo a 493 exigiría reentrenar y probarlo con fotos reales de esas generaciones, que no tengo.
+- **Reconocimiento de Johto/Hoenn/Sinnoh (152-493)**: entrenado solo con simulación; **no hay fotos reales de peluches de esas generaciones, así que no está medido con juguetes reales**. En escenas simuladas con arte reservado acierta ~63-73 % (top-1). Añadirlo costó a Kanto ~4 puntos en la prueba con peluches (47,0 % → 43,0 % top-1 en la placa).
 - **Mascota**: adopta un Pokémon tocando dos veces su sprite; tiene necesidades, ensucia, sube de nivel con las horas y evoluciona (estado guardado en la memoria flash).
 - **Pestaña OPCIONES** en el menú principal, con el interruptor **Voltear 180** (pantalla y táctil; se guarda y sobrevive a los reinicios).
 - **Modo suspensión**: tras 5 minutos sin tocar la pantalla se apaga la retroiluminación y baja la CPU; un toque la despierta (ese primer toque no pulsa nada) y la mascota sigue viva mientras tanto.

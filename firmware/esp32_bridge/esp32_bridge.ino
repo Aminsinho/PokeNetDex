@@ -11,7 +11,8 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
 #include <math.h>
-#include "infer2.h"  // incluye model_v2.h (clasificador INT8 v2, entrada 64x64)
+#include "infer2.h"  // incluye model_v2.h (clasificador INT8 v2, entrada 64x64, Kanto)
+#include "infer3.h"  // segundo clasificador: Johto, Hoenn y Sinnoh (model_v2b.h)
 #include "pokedex_data.h"
 #include "pokedex_ui_data.h"
 #define POKE_COUNT 493  // hasta Diamante/Perla (4.a generacion)
@@ -135,7 +136,7 @@ void resumePcLive() {
   }
 }
 bool haveResult = false;
-uint8_t resultIds[3] = {0, 0, 0};
+uint16_t resultIds[3] = {0, 0, 0};
 float resultPct[3] = {0, 0, 0};
 float unknownPct = 0;
 uint32_t inferenceMs = 0;
@@ -1311,12 +1312,20 @@ void inferCamera() {
   if (!inferA || !inferB) return;
   showStage("Analizando...");
   uint32_t started = millis();
-  pokeInfer(cameraChw, inferA, inferB, inferPad, resultIds, resultPct, &unknownPct);
+  // Dos clasificadores: Kanto (1-151) y Johto/Hoenn/Sinnoh (152-493). Gana B si esta claramente mas seguro que A.
+  uint8_t idsA[3]; float pctA[3], unkA;
+  pokeInfer(cameraChw, inferA, inferB, inferPad, idsA, pctA, &unkA);
+  uint16_t idsB[3]; float pctB[3], unkB;
+  pokeInfer3(cameraChw, inferA, inferB, inferPad, idsB, pctB, &unkB);
+  const bool okA = unkA < PV2_UNK_THR * 100.0f, okB = unkB < PV3_UNK_THR * 100.0f;
+  const bool useB = okB && (!okA || pctB[0] > 1.5f * pctA[0]);  // B solo gana si esta claramente mas seguro (medido en simulacion)
+  for (int k = 0; k < 3; ++k) { resultIds[k] = useB ? (uint16_t)(idsB[k] + 151) : idsA[k]; resultPct[k] = useB ? pctB[k] : pctA[k]; }
+  unknownPct = useB ? unkB : unkA;
   inferenceMs = millis() - started;
-  Serial.printf("STAGE: inferencia %lu ms, id=%u %.1f%% desconocido=%.1f%%\n", (unsigned long)inferenceMs, resultIds[0] + 1, resultPct[0], unknownPct);
-  if (unknownPct >= PV2_UNK_THR * 100.0f) {  // la red dice que no es un Pokemon de Kanto
+  Serial.printf("STAGE: inferencia %lu ms, id=%u %.1f%% desconocido=%.1f%% (Kanto %.1f%%, resto %.1f%%)\n", (unsigned long)inferenceMs, resultIds[0] + 1, resultPct[0], unknownPct, unkA, unkB);
+  if (!okA && !okB) {  // ninguna red lo reconoce
     char msg[72];
-    snprintf(msg, sizeof(msg), "No parece un Pokemon de Kanto (%.0f%% seguro). Encuadra mejor.", unknownPct);
+    snprintf(msg, sizeof(msg), "No parece un Pokemon de Kanto a Sinnoh (%.0f%% seguro). Encuadra mejor.", fminf(unkA, unkB));
     showMessage("No identificado", msg);
     delay(2200);
     drawLiveOverlay();  // vuelve al visor

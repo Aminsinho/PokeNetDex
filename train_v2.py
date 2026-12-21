@@ -23,7 +23,7 @@ import torch.nn.functional as F
 import sim
 
 ROOT = Path(__file__).parent
-NCLS = 152
+NCLS = sim.NK + 1
 
 
 class Net2(nn.Module):
@@ -68,7 +68,7 @@ class Stream(torch.utils.data.IterableDataset):
 
 
 def val_sets(holdout, n=3000):
-    cache = ROOT / f"val_syn_{'_'.join(holdout) or 'none'}.npz"
+    cache = ROOT / f"val_syn_{sim.LO}-{sim.HI}_{'_'.join(holdout) or 'none'}.npz"
     if cache.exists():
         d = np.load(cache)
         return d["x"], d["y"]
@@ -101,14 +101,16 @@ def auroc(pos, neg):  # probabilidad de que un 'desconocido' puntue mas alto que
 def evaluate(model, dev, xv, yv, xp, yp):
     out = {}
     lp = logits_of(model, xp, dev)
-    top = lp[:, :151].topk(3, 1).indices
-    out["plush_top1"] = int((top[:, 0] == torch.from_numpy(yp)).sum())
-    out["plush_top3"] = int((top == torch.from_numpy(yp)[:, None]).any(1).sum())
+    top = lp[:, :sim.NK].topk(3, 1).indices
+    if sim.LO == 1:
+        out["plush_top1"] = int((top[:, 0] == torch.from_numpy(yp)).sum())
+        out["plush_top3"] = int((top == torch.from_numpy(yp)[:, None]).any(1).sum())
+    # con otro rango, los peluches (todos de Kanto) deben salir como 'desconocido': plush_pred_unknown
     out["plush_pred_unknown"] = int((lp.argmax(1) == sim.UNKNOWN).sum())
     lv = logits_of(model, xv, dev)
     yvt = torch.from_numpy(yv)
-    known = yvt < 151
-    t3 = lv[known][:, :151].topk(3, 1).indices
+    known = yvt < sim.NK
+    t3 = lv[known][:, :sim.NK].topk(3, 1).indices
     out["syn_top1"] = round(float((t3[:, 0] == yvt[known]).float().mean()) * 100, 2)
     out["syn_top3"] = round(float((t3 == yvt[known][:, None]).any(1).float().mean()) * 100, 2)
     pu = F.softmax(lv, 1)[:, sim.UNKNOWN].numpy()

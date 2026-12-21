@@ -111,6 +111,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--calib", type=int, default=3000)
+    ap.add_argument("--prefix", default="PV2_", help="prefijo de simbolos C (un segundo modelo usa PV3_ y no repite PnLayer)")
     ap.add_argument("--out", default=str(ROOT / "firmware" / "esp32_bridge" / "model_v2.h"))
     a = ap.parse_args()
     run = ROOT / a.run
@@ -140,6 +141,8 @@ def main():
 
     xv, yv = T.val_sets(holdout)
     xp, yp = sim.plush_inputs()
+    if sim.LO != 1:  # los peluches son de Kanto: con otro rango deben salir como "desconocido"
+        yp = np.full_like(yp, sim.UNKNOWN)
     ypt, yvt = torch.from_numpy(yp), torch.from_numpy(yv)
     rep = {}
     with torch.inference_mode():
@@ -147,17 +150,20 @@ def main():
             xf = torch.from_numpy(x).permute(0, 3, 1, 2).float() / 127.5 - 1.0
             lf = float_forward(layers, fcw, fcb, xf, gap).float()
             li = int_forward(q, fc, x, None)
-            known = y < 151
-            t1f = (lf[known][:, :151].argmax(1) == y[known]).float().mean().item()
-            t1i = (li[known][:, :151].argmax(1) == y[known]).float().mean().item()
-            t3i = (li[known][:, :151].topk(3, 1).indices == y[known][:, None]).any(1).float().mean().item()
+            known = y < sim.NK
+            if not known.any():
+                rep[name] = dict(pred_unknown=int((li.argmax(1) == sim.UNKNOWN).sum()), n=len(li))
+                continue
+            t1f = (lf[known][:, :sim.NK].argmax(1) == y[known]).float().mean().item()
+            t1i = (li[known][:, :sim.NK].argmax(1) == y[known]).float().mean().item()
+            t3i = (li[known][:, :sim.NK].topk(3, 1).indices == y[known][:, None]).any(1).float().mean().item()
             rep[name] = dict(float_top1=round(t1f * 100, 2), int8_top1=round(t1i * 100, 2), int8_top3=round(t3i * 100, 2),
                              agree=round((lf.argmax(1) == li.argmax(1)).float().mean().item() * 100, 2))
             if name == "val":
                 lv_int, yv_t = li, y
     temp = fit_temperature(lv_int, yv_t)
     pu = F.softmax(lv_int / temp, 1)[:, sim.UNKNOWN]
-    known = yv_t < 151
+    known = yv_t < sim.NK
     best = None
     for thr in np.linspace(.1, .95, 18):
         rec = float((pu[~known] >= thr).float().mean()); fp = float((pu[known] >= thr).float().mean())
@@ -168,7 +174,7 @@ def main():
         lp_int = int_forward(q, fc, xp, None)
     pup = F.softmax(lp_int / temp, 1)[:, sim.UNKNOWN]
     keep = pup < best[1]
-    p1 = lp_int[:, :151].argmax(1) == ypt
+    p1 = lp_int[:, :sim.NK].argmax(1) == ypt  # (en rangos sin peluches propios siempre falso)
     rep["plush_at_threshold"] = dict(rejected=int((~keep).sum()), accepted=int(keep.sum()),
                                      accepted_top1=int((p1 & keep).sum()), accepted_correct_pct=round(float(p1[keep].float().mean()) * 100, 1) if keep.any() else 0)
     rep.update(temperature=round(temp, 3), unknown_threshold=round(best[1], 2), unk_recall=round(best[2] * 100, 1),
@@ -200,7 +206,10 @@ def main():
     out += [arr("PV2_WF", fc["wq"].numpy(), "int8_t"), arr("PV2_WFS", fc["ws"].numpy(), "float"), arr("PV2_BF", fc["b"].numpy(), "float"),
             f"static const float PV2_FC_SCALE = {fc['scale']:.9g}f;", f"#define PV2_FEAT {cin * (1 if gap else s * s)}",
             f"#define PV2_FEAT_C {cin}", f"#define PV2_FEAT_HW {s * s}", f"#define PV2_MAXACT {maxact}", f"#define PV2_MAXPAD {maxpad}"]
-    Path(a.out).write_text("\n".join(out) + "\n", encoding="utf-8")
+    text = "\n".join(out) + "\n"
+    if a.prefix != "PV2_":
+        text = "\n".join(l for l in text.split("\n") if not l.startswith("struct PnLayer")).replace("PV2_", a.prefix)
+    Path(a.out).write_text(text, encoding="utf-8")
     # vectores de prueba para verificar infer2.h en el PC (imagenes CHW + puntuaciones de la simulacion entera)
     xs = np.concatenate([xp[:25], xv[:25]])
     sc = int_forward(q, fc, xs, None).numpy().astype(np.float32)

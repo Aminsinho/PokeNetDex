@@ -19,7 +19,11 @@ from PIL import Image
 ROOT = Path(__file__).parent
 S = 64                      # entrada de la red
 H, W = 240, 320             # resolucion de trabajo de la escena
-UNKNOWN = 151               # clase "no es un Pokemon de Kanto"
+import os
+# Rango de especies que reconoce el modelo (variable POKENET_RANGE="152-493"; por defecto Kanto 1-151).
+LO, HI = (int(v) for v in os.environ.get("POKENET_RANGE", "1-151").split("-"))
+NK = HI - LO + 1             # numero de especies del modelo
+UNKNOWN = NK                 # clase "no es una de mis especies"
 ALL_TYPES = ["base", "home", "official-artwork", "back", "crystal", "emerald",
              "platinum", "yellow", "firered-leafgreen"]
 
@@ -35,8 +39,8 @@ def load_art(path: Path):
 
 class Library:
     def __init__(self, holdout_types=(), neg_val_mod=5):
-        self.pos: dict[int, list] = {i: [] for i in range(151)}
-        self.pos_val: dict[int, list] = {i: [] for i in range(151)}
+        self.pos: dict[int, list] = {i: [] for i in range(NK)}
+        self.pos_val: dict[int, list] = {i: [] for i in range(NK)}
         self.neg_train, self.neg_val = [], []
         img = ROOT / "images"
         for d in sorted(img.iterdir()):
@@ -45,11 +49,11 @@ class Library:
             sid = int(d.name)
             for p in sorted(d.glob("*.png")):
                 t = p.stem
-                if sid <= 151:
-                    (self.pos_val if t in holdout_types else self.pos)[sid - 1].append(load_art(p))
+                if LO <= sid <= HI:
+                    (self.pos_val if t in holdout_types else self.pos)[sid - LO].append(load_art(p))
                 elif t in ("base", "home", "official-artwork"):
                     (self.neg_val if sid % neg_val_mod == 0 else self.neg_train).append(load_art(p))
-        for k in range(151):  # si una clase se queda sin imagenes de entrenamiento
+        for k in range(NK):  # si una clase se queda sin imagenes de entrenamiento
             if not self.pos[k]:
                 self.pos[k] = self.pos_val[k]
 
@@ -275,7 +279,7 @@ def sample(lib: Library, rng, unknown_p=.14, pos_only=False, source=None):
         if rng.random() < .2 or not neg:
             return add_noise(to_input(render(None, rng)), rng), UNKNOWN
         return add_noise(to_input(render(neg[int(rng.integers(len(neg)))], rng)), rng), UNKNOWN
-    k = int(rng.integers(151))
+    k = int(rng.integers(NK))
     arts = pos[k] or lib.pos[k]
     return add_noise(to_input(render(arts[int(rng.integers(len(arts)))], rng)), rng), k
 

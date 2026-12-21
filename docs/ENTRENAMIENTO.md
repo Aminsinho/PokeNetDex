@@ -12,6 +12,11 @@ El repositorio ya trae el modelo entrenado dentro del firmware (`firmware/esp32_
 pip install -r requirements.txt
 python train_v2.py --name A --ch 24,48,96,128        # GPU; escribe runs_v2/A/
 python export_v2.py --run runs_v2/A                   # int8 + firmware/esp32_bridge/model_v2.h
+
+# Segundo modelo (especies 152-493; Kanto y 5.ª-9.ª generación son su clase "desconocido"):
+POKENET_RANGE=152-493 python train_v2.py --name B_johto_hoenn_sinnoh --ch 24,48,96,128 --epochs 60 --holdout home
+POKENET_RANGE=152-493 python export_v2.py --run runs_v2/B_johto_hoenn_sinnoh --prefix PV3_ --out firmware/esp32_bridge/model_v2b.h
+# (en Windows PowerShell: $env:POKENET_RANGE="152-493" antes de cada comando)
 python export_pokedex_header.py                       # nombres y tipos de los 493
 python generate_pokedex_assets.py                     # fichas, ataques, evoluciones y sprites de los 493 (descarga sprites; necesita csv/)
 ```

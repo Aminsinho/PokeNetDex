@@ -1,0 +1,52 @@
+{
+ "plush": {
+  "pred_unknown": 132,
+  "n": 151
+ },
+ "val": {
+  "float_top1": 82.89,
+  "int8_top1": 83.55,
+  "int8_top3": 91.38,
+  "agree": 97.67
+ },
+ "plush_at_threshold": {
+  "rejected": 98,
+  "accepted": 53,
+  "accepted_top1": 0,
+  "accepted_correct_pct": 0.0
+ },
+ "temperature": 0.708,
+ "unknown_threshold": 0.7,
+ "unk_recall": 49.4,
+ "known_false_unknown": 11.7,
+ "act_scales": [
+  0.03251,
+  0.02069,
+  0.01209,
+  0.01705
+ ],
+ "macs": 8443904,
+ "config": {
+  "name": "B_johto_hoenn_sinnoh",
+  "ch": "24,48,96,128",
+  "gap": 0,
+  "epochs": 60,
+  "samples": 30000,
+  "holdout": "home",
+  "lr": 0.003,
+  "workers": 11,
+  "init": "",
+  "macs": 8443904,
+  "final": {
+   "plush_pred_unknown": 133,
+   "syn_top1": 82.89,
+   "syn_top3": 91.47,
+   "unk_auroc": 0.7845,
+   "unk_recall": 84.99,
+   "known_false_unk": 31.31,
+   "epoch": 60,
+   "loss": 1.6275,
+   "min": 43.1
+  }
+ }
+}
