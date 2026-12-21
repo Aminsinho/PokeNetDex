@@ -65,6 +65,11 @@ bool touchPresent = false;
 bool captureRequested = false;
 uint8_t dexPage = 0;
 unsigned long lastTouchMs = 0;
+// Modo suspension: tras PN_SLEEP_MS sin tocar la pantalla se apaga la retroiluminacion y baja la CPU;
+// un toque la despierta (ese primer toque no pulsa nada). /debug/sleep?s=SEG cambia el tiempo; &now=1 duerme ya.
+#define PN_SLEEP_MS 300000UL  // 5 minutos
+unsigned long lastActivity = 0, sleepTimeoutMs = PN_SLEEP_MS;
+bool sleeping = false;
 uint8_t* jpegBuffer = nullptr;
 size_t jpegCapacity = 0;
 
@@ -1227,7 +1232,7 @@ void petLoop() {
   if (petDirty && millis() - lastPetSave > 300000) petSave();
   static bool dimmed = false;
   bool want = (uiMode == UI_PET && petExists && pet.sleeping);
-  if (want != dimmed) { dimmed = want; analogWrite(LCD_BL, want ? 25 : 255); }
+  if (!sleeping && want != dimmed) { dimmed = want; analogWrite(LCD_BL, want ? 25 : 255); }
 }
 
 bool readTouchPoint(int& x, int& y) {
@@ -1239,6 +1244,7 @@ bool readTouchPoint(int& x, int& y) {
   uint8_t points = Wire.read();
   uint8_t xh = Wire.read(), xl = Wire.read(), yh = Wire.read(), yl = Wire.read();
   if ((points & 0x0F) == 0) return false;
+  lastActivity = millis();
   int rawX = ((xh & 0x0F) << 8) | xl;
   int rawY = ((yh & 0x0F) << 8) | yl;
   // FT6336 reports portrait coordinates. Rotation(1) maps to 320x240.
@@ -1805,6 +1811,11 @@ void setup() {
     server.send(200, "text/html; charset=utf-8", "<meta charset=utf-8><p>Guardado. Reiniciando...</p>");
     delay(800); ESP.restart();
   });
+  server.on("/debug/sleep", []() {
+    String v = server.arg("s"); if (v.length()) sleepTimeoutMs = v.toInt() * 1000UL;
+    if (server.arg("now") == "1") lastActivity = millis() - sleepTimeoutMs - 1;
+    server.send(200, "text/plain", String("timeout_s=") + (sleepTimeoutMs / 1000) + " sleeping=" + (sleeping ? 1 : 0));
+  });
   server.on("/pet/tz", []() { String v = server.arg("v"); if (v.length()) { setenv("TZ", v.c_str(), 1); tzset(); } server.send(200, "text/plain", "ok"); });
   server.on("/pet/stats", []() {
     char b[200];
@@ -1894,8 +1905,40 @@ void setup() {
   Serial.println("POKENET_READY");
 }
 
+void sleepEnter() {
+  if (sleeping) return;
+  if (uiMode == UI_LIVE || uiMode == UI_GAME || uiMode == UI_CONFIRM) drawHome();
+  if (petDirty) petSave();
+  sleeping = true;
+  analogWrite(LCD_BL, 0);
+  setCpuFrequencyMhz(80);  // el bus APB sigue a 80 MHz: SPI y UART no cambian
+  Serial.println("SUSPENSION");
+}
+
+void sleepWake() {
+  sleeping = false;
+  setCpuFrequencyMhz(240);
+  analogWrite(LCD_BL, (uiMode == UI_PET && petExists && pet.sleeping) ? 25 : 255);
+  unsigned long t = millis(); int x, y;
+  while (readTouchPoint(x, y) && millis() - t < 1500) delay(20);  // espera a que levante el dedo
+  lastActivity = millis();
+  lastTouchMs = millis();
+  Serial.println("DESPIERTO");
+}
+
 void loop() {
   server.handleClient();
+  if (sleeping) {
+    int x, y;
+    if (readTouchPoint(x, y)) sleepWake();
+    else {
+      static unsigned long lastSleepPet = 0;
+      if (millis() - lastSleepPet > 2000) { lastSleepPet = millis(); petLoop(); }  // la mascota sigue viva
+      delay(30);
+    }
+    return;
+  }
+  if (millis() - lastActivity > sleepTimeoutMs) { sleepEnter(); return; }
   handleTouch();
   petLoop();
   if (WiFi.status() != WL_CONNECTED) {
