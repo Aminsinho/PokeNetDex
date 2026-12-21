@@ -14,6 +14,8 @@
 #include "infer2.h"  // incluye model_v2.h (clasificador INT8 v2, entrada 64x64)
 #include "pokedex_data.h"
 #include "pokedex_ui_data.h"
+#define POKE_COUNT 493  // hasta Diamante/Perla (4.a generacion)
+static_assert(sizeof(POKE_UI_NAMES) / sizeof(POKE_UI_NAMES[0]) == POKE_COUNT, "pokedex_ui_data.h no tiene POKE_COUNT especies");
 
 // WiFi: lo normal es configurarlo SIN recompilar: conecta el movil al WiFi "PokeNet-ESP32" (clave PokeNet123)
 // y abre http://192.168.4.1/wifi. Opcional: copia secrets.example.h a secrets.h para fijar valores al compilar
@@ -96,9 +98,9 @@ uint32_t liveLut[256];
 #ifndef PN_SPI_HZ
 #define PN_SPI_HZ 40000000  // 80000000 es mas rapido, pero depende del panel
 #endif
-uint8_t viewId = 0;
+uint16_t viewId = 0;
 bool browsing = false;
-bool dexHas(uint8_t id);
+bool dexHas(uint16_t id);
 uint8_t* inferA = nullptr;
 uint8_t* inferB = nullptr;
 bool captureForInference = false;
@@ -242,9 +244,9 @@ void drawConfidenceBar(int x, int y, int width, float pct) {
 
 // Sprite 48x48 ampliado por 'scale'. Los pixeles transparentes se rellenan con
 // 'bg' o, si 'disc' es true, con un disco (como el escenario de la Pokedex).
-void drawSprite(uint8_t id, int x, int y, int scale, uint16_t bg, bool disc = false,
+void drawSprite(uint16_t id, int x, int y, int scale, uint16_t bg, bool disc = false,
                 uint16_t discCol = 0, uint16_t ringCol = 0) {
-  if (id >= 151) return;
+  if (id >= POKE_COUNT) return;
   const int n = 48 * scale;
   const int R = n / 2;
   for (int py = 0; py < n; ++py) {
@@ -314,7 +316,7 @@ void drawHome() {
   tft.setTextColor(SS_REDD); tft.setCursor(22, 26); tft.print("POKEDEX");
   tft.setTextColor(SS_WHITE); tft.setCursor(20, 24); tft.print("POKEDEX");
   tft.setTextColor(SS_BG2); tft.setTextSize(1);
-  tft.setCursor(22, 66); tft.print("KANTO  -  151 ESPECIES");
+  tft.setCursor(22, 66); tft.print("KANTO A SINNOH  -  493 ESPECIES");
   tft.setCursor(22, 78); tft.print("Reconocimiento IA sin conexion");
 
   const char* labels[4] = {"ESCANEAR", "POKEDEX", "MASCOTA", "OPCIONES"};
@@ -355,11 +357,11 @@ void setFlipped(bool f) {
 }
 
 // Devuelve la cadena evolutiva (hasta 3) a la que pertenece 'id'.
-int buildChain(uint8_t id, int* chain) {
+int buildChain(uint16_t id, int* chain) {
   int root = id;
   for (int guard = 0; guard < 3; ++guard) {
     int prev = -1;
-    for (int i = 0; i < 151; ++i) {
+    for (int i = 0; i < POKE_COUNT; ++i) {
       if (pgm_read_word(&POKE_UI_EVOLVES_TO[i]) == (uint16_t)(root + 1)) { prev = i; break; }
     }
     if (prev < 0) break;
@@ -369,7 +371,7 @@ int buildChain(uint8_t id, int* chain) {
   while (n < 3) {
     chain[n++] = cur;
     uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[cur]);
-    if (nx == 0 || nx > 151) break;
+    if (nx == 0 || nx > POKE_COUNT) break;
     cur = nx - 1;
   }
   return n;
@@ -396,7 +398,7 @@ void drawEntryTabs() {
 }
 
 void drawEntry() {
-  const uint8_t id = viewId;
+  const uint16_t id = viewId;
   tft.setTextWrap(false);
   tft.fillScreen(SS_BG);
   char title[32];
@@ -430,7 +432,7 @@ void drawEntry() {
     uint16_t next = pgm_read_word(&POKE_UI_EVOLVES_TO[id]);
     uint8_t level = pgm_read_byte(&POKE_UI_EVOLVE_LEVEL[id]);
     tft.setCursor(tx, 118);
-    if (next > 0 && next <= 151) {
+    if (next > 0 && next <= POKE_COUNT) {
       if (level > 0) tft.printf("Nv.%d > #%03d %s", level, next, (const char*)POKE_UI_NAMES[next - 1]);
       else tft.printf("Especial > #%03d %s", next, (const char*)POKE_UI_NAMES[next - 1]);
     } else {
@@ -548,16 +550,18 @@ struct Pet {
   uint32_t lastEpoch;
 };
 Pet pet = {};
+inline int petSp() { return pet.species | (pet.pad << 8); }  // especie 0..492 (pad = byte alto)
+inline void petSetSp(int v) { pet.species = v & 255; pet.pad = v >> 8; }
 bool petExists = false, petHop = false, petDirty = false, runawayFlag = false;
-uint8_t dexBits[19] = {0};
+uint8_t dexBits[(POKE_COUNT + 7) / 8] = {0};
 Preferences petPrefs;
 unsigned long lastPetTick = 0, lastPetAnim = 0, lastPetSave = 0, adoptArmedUntil = 0, petNoteUntil = 0;
 char petNote[40] = "";
 uint8_t confirmKind = 0;  // 0 evolucionar, 1 liberar
 
-bool dexHas(uint8_t id) { return id < 151 && (dexBits[id >> 3] >> (id & 7)) & 1; }
-void dexMark(uint8_t id) { if (id < 151) dexBits[id >> 3] |= (1 << (id & 7)); }
-int dexCount() { int n = 0; for (int i = 0; i < 151; ++i) n += dexHas(i); return n; }
+bool dexHas(uint16_t id) { return id < POKE_COUNT && (dexBits[id >> 3] >> (id & 7)) & 1; }
+void dexMark(uint16_t id) { if (id < POKE_COUNT) dexBits[id >> 3] |= (1 << (id & 7)); }
+int dexCount() { int n = 0; for (int i = 0; i < POKE_COUNT; ++i) n += dexHas(i); return n; }
 
 bool timeValid() { return time(nullptr) > 1700000000; }
 uint32_t nowEpoch() { return timeValid() ? (uint32_t)time(nullptr) : 0; }
@@ -579,20 +583,21 @@ void petLoad() {
   if (petPrefs.begin("pet", true)) {
     if (petPrefs.getBytesLength("p") == sizeof(pet)) {
       petPrefs.getBytes("p", &pet, sizeof(pet));
-      petExists = (pet.magic == 0xA8 && pet.species < 151);
+      petExists = (pet.magic == 0xA8 && petSp() < POKE_COUNT);
     }
-    if (petPrefs.getBytesLength("d") == sizeof(dexBits)) petPrefs.getBytes("d", dexBits, sizeof(dexBits));
+    size_t dl = petPrefs.getBytesLength("d");  // acepta el formato antiguo de 151 especies (19 bytes)
+    if (dl > 0 && dl <= sizeof(dexBits)) petPrefs.getBytes("d", dexBits, dl);
     petPrefs.end();
   }
 }
 
 int petEvolveLevel() {
-  uint8_t lv = pgm_read_byte(&POKE_UI_EVOLVE_LEVEL[pet.species]);
+  uint8_t lv = pgm_read_byte(&POKE_UI_EVOLVE_LEVEL[petSp()]);
   return (lv ? lv : 25) + pet.slips;  // los descuidos retrasan la evolucion
 }
 bool petCanEvolve() {
-  uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[pet.species]);
-  return petExists && nx > 0 && nx <= 151 && petLevel() >= petEvolveLevel();
+  uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[petSp()]);
+  return petExists && nx > 0 && nx <= POKE_COUNT && petLevel() >= petEvolveLevel();
 }
 
 // Un minuto de vida. Devuelve false si la mascota se escapa.
@@ -679,7 +684,7 @@ uint16_t shade(int r, int g, int b, int pct) { return c565(r * pct / 100, g * pc
 
 void setupScene() {
   scenePeriodNow = scenePeriod();
-  sceneBiome = biomeOf(POKE_TYPE1[pet.species]);
+  sceneBiome = biomeOf(POKE_TYPE1[petSp()]);
   static const int top[4][3] = {{120, 120, 190}, {88, 160, 236}, {80, 60, 130}, {10, 14, 40}};
   static const int bot[4][3] = {{250, 180, 140}, {176, 220, 250}, {250, 130, 90}, {40, 50, 100}};
   const int* t = top[scenePeriodNow]; const int* b = bot[scenePeriodNow];
@@ -771,7 +776,7 @@ void drawHud() {
   tft.fillRect(0, 0, 320, 24, SS_DARK);
   tft.drawFastHLine(0, 24, 320, SS_STEEL);
   tft.setTextSize(1); tft.setTextColor(SS_WHITE);
-  tft.setCursor(6, 3); tft.printf("%.9s Nv.%d", (const char*)POKE_UI_NAMES[pet.species], petLevel());
+  tft.setCursor(6, 3); tft.printf("%.9s Nv.%d", (const char*)POKE_UI_NAMES[petSp()], petLevel());
   if (timeValid()) {
     time_t n = time(nullptr); struct tm t; localtime_r(&n, &t);
     tft.setTextColor(SS_BG2); tft.setCursor(6, 13); tft.printf("%02d:%02d", t.tm_hour, t.tm_min);
@@ -953,8 +958,8 @@ void drawPetSprite() {
   const int zx = 104, zw = 112, zy = 56, zh = 116;
   const int sx = 112 + petDx, sy = petHop ? 62 : 68;
   memcpy(zbuf, bgZone, sizeof(zbuf));
-  const uint8_t* alpha = POKE_SPRITE_ALPHA[pet.species];
-  const uint16_t* spr = POKE_SPRITES[pet.species];
+  const uint8_t* alpha = POKE_SPRITE_ALPHA[petSp()];
+  const uint16_t* spr = POKE_SPRITES[petSp()];
   for (int r = 0; r < 96; ++r) {
     const int zr = sy + r - zy;
     if (zr < 0 || zr >= zh) continue;
@@ -1069,9 +1074,9 @@ void evoAnim() {  // parpadeo de silueta con destellos
   drawPetSprite();
 }
 
-void petAdopt(uint8_t id) {
+void petAdopt(uint16_t id) {
   pet = {};
-  pet.magic = 0xA8; pet.species = id;
+  pet.magic = 0xA8; petSetSp(id);
   pet.food = 70; pet.fun = 70; pet.energy = 80; pet.hyg = 90;
   petExists = true;
   dexMark(id);
@@ -1089,8 +1094,8 @@ void drawConfirm() {
   tft.setCursor(34, 62); tft.print(confirmKind == 0 ? "Evolucionar?" : "Liberar mascota?");
   tft.setTextColor(SS_INK); tft.setTextSize(1);
   if (confirmKind == 0) {
-    uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[pet.species]);
-    tft.setCursor(34, 96); tft.printf("%s -> %s", (const char*)POKE_UI_NAMES[pet.species], (const char*)POKE_UI_NAMES[nx - 1]);
+    uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[petSp()]);
+    tft.setCursor(34, 96); tft.printf("%s -> %s", (const char*)POKE_UI_NAMES[petSp()], (const char*)POKE_UI_NAMES[nx - 1]);
   } else {
     printWrapped("Se ira para siempre. Esta accion no se puede deshacer.", 34, 96, 42, 3, 12);
   }
@@ -1106,18 +1111,18 @@ void drawConfirm() {
 void doConfirm(bool yes) {
   if (!yes) { drawPet(); return; }
   if (confirmKind == 0 && petCanEvolve()) {
-    uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[pet.species]);
+    uint16_t nx = pgm_read_word(&POKE_UI_EVOLVES_TO[petSp()]);
     drawPet();
     evoAnim();
-    pet.species = nx - 1; pet.slips = 0;
-    dexMark(pet.species);
+    petSetSp(nx - 1); pet.slips = 0;
+    dexMark(petSp());
     petSave();
     drawPet();
     evoAnim();
     setNote("Evoluciono!");
     drawPet();
   } else if (confirmKind == 1) {
-    showMessage("Adios", (const char*)POKE_UI_NAMES[pet.species]);
+    showMessage("Adios", (const char*)POKE_UI_NAMES[petSp()]);
     petExists = false;
     memset(&pet, 0, sizeof(pet));
     petSave();
@@ -1608,6 +1613,10 @@ void handleTouch() {
   } else if (uiMode == UI_RESULT) {
     if (y < 30 && x >= 258) {
       drawHome();
+    } else if (y < 30) {  // tocar el titulo salta al inicio de la siguiente generacion
+      static const uint16_t genStart[5] = {0, 151, 251, 386, 493};
+      int g = 0; while (g < 4 && viewId >= genStart[g + 1]) ++g;
+      viewId = genStart[(g + 1) % 4]; browsing = true; dexPage = 0; drawEntry();
     } else if (y >= 34 && y < 150 && x < 124) {
       if (millis() < adoptArmedUntil) {
         adoptArmedUntil = 0;
@@ -1619,8 +1628,8 @@ void handleTouch() {
         tft.setTextColor(SS_WHITE); printCentered("TOCA DE NUEVO", 64, 129, 1);
       }
     } else if (y >= 200) {
-      if (x < 36) { viewId = (viewId + 150) % 151; browsing = true; drawEntry(); }
-      else if (x >= 284) { viewId = (viewId + 1) % 151; browsing = true; drawEntry(); }
+      if (x < 36) { viewId = (viewId + POKE_COUNT - 1) % POKE_COUNT; browsing = true; drawEntry(); }
+      else if (x >= 284) { viewId = (viewId + 1) % POKE_COUNT; browsing = true; drawEntry(); }
       else {
         int tab = constrain((x - 36) / 83, 0, 2);
         if (tab != dexPage) { dexPage = tab; drawEntry(); }
@@ -1849,11 +1858,20 @@ void setup() {
     if (server.arg("v").length()) { setFlipped(server.arg("v") == "1"); if (uiMode == UI_OPTIONS) drawOptions(); else drawHome(); }
     server.send(200, "text/plain", String("flipped=") + (flipped ? 1 : 0));
   });
+  server.on("/debug/dex", []() {  // ?id=N (1..493): comprueba los datos de la Pokedex sin mirar la pantalla
+    int i = server.arg("id").toInt() - 1;
+    if (i < 0 || i >= POKE_COUNT) { server.send(400, "text/plain", "id fuera de rango"); return; }
+    String j = String("{\"name\":\"") + (const char*)POKE_UI_NAMES[i] + "\",\"type1\":" + pgm_read_byte(&POKE_TYPE1[i]) + ",\"type2\":" + pgm_read_byte(&POKE_TYPE2[i]) +
+               ",\"evolves_to\":" + pgm_read_word(&POKE_UI_EVOLVES_TO[i]) + ",\"evolve_level\":" + pgm_read_byte(&POKE_UI_EVOLVE_LEVEL[i]) +
+               ",\"desc\":\"" + (const char*)POKE_UI_DESC[i] + "\",\"moves\":[";
+    for (int m = 0; m < 8; ++m) { const char* mv = (const char*)POKE_UI_MOVES[i][m]; if (!mv[0]) break; j += String(m ? "," : "") + "\"" + mv + " " + pgm_read_byte(&POKE_UI_MOVE_LEVELS[i][m]) + "\""; }
+    server.send(200, "application/json", j + "]}");
+  });
   server.on("/pet/tz", []() { String v = server.arg("v"); if (v.length()) { setenv("TZ", v.c_str(), 1); tzset(); } server.send(200, "text/plain", "ok"); });
   server.on("/pet/stats", []() {
     char b[200];
     snprintf(b, sizeof(b), "{\"exists\":%d,\"species\":%d,\"level\":%d,\"food\":%d,\"fun\":%d,\"energy\":%d,\"hyg\":%d,\"poops\":%d,\"slips\":%d,\"time\":%d,\"dex\":%d}",
-             petExists, pet.species + 1, petLevel(), pet.food, pet.fun, pet.energy, pet.hyg, pet.poops, pet.slips, timeValid(), dexCount());
+             petExists, petSp() + 1, petLevel(), pet.food, pet.fun, pet.energy, pet.hyg, pet.poops, pet.slips, timeValid(), dexCount());
     server.send(200, "application/json", b);
   });
   server.on("/pet/lvl", []() {

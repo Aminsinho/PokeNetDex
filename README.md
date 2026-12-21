@@ -6,7 +6,8 @@ Una **Pokédex de bolsillo que funciona sin internet**: apuntas la cámara a un 
 
 ## Qué hace
 - **Reconoce** los 151 Pokémon de Kanto (más una clase "desconocido") a partir de la cámara, todo en el propio chip (~200 ms por inferencia).
-- **Pokédex offline**: ficha, estadísticas, tipos, ataques por juego y cadena de evolución, con navegación táctil.
+- **Pokédex offline de 493 Pokémon (Kanto a Sinnoh, hasta Diamante/Perla)**: ficha, tipos, ataques del juego de origen de cada especie (Rojo/Azul, Oro/Plata, Rubí/Zafiro o Diamante/Perla) y cadena de evolución, con navegación táctil. Toca el título de una ficha para saltar a la siguiente generación.
+- **Reconocimiento por cámara**: sigue siendo de los **151 de Kanto**. Ampliarlo a 493 exigiría reentrenar y probarlo con fotos reales de esas generaciones, que no tengo.
 - **Mascota**: adopta un Pokémon tocando dos veces su sprite; tiene necesidades, ensucia, sube de nivel con las horas y evoluciona (estado guardado en la memoria flash).
 - **Pestaña OPCIONES** en el menú principal, con el interruptor **Voltear 180** (pantalla y táctil; se guarda y sobrevive a los reinicios).
 - **Modo suspensión**: tras 5 minutos sin tocar la pantalla se apaga la retroiluminación y baja la CPU; un toque la despierta (ese primer toque no pulsa nada) y la mascota sigue viva mientras tanto.

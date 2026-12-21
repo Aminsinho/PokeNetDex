@@ -48,12 +48,13 @@ No hace falta tocar el código ni recompilar. El WiFi sirve para la **hora real*
 ## 3. Grabar la placa de la pantalla (ES3C28P)
 Conéctala por USB-C y mira qué puerto usa (por ejemplo `COM4` o `/dev/ttyACM0`).
 ```bash
-arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB" \
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=custom" \
   --build-property compiler.optimization_flags=-O2 --build-path firmware/esp32_bridge/build firmware/esp32_bridge
-arduino-cli upload -p COM4 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB" \
+arduino-cli upload -p COM4 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=custom" \
   --input-dir firmware/esp32_bridge/build firmware/esp32_bridge
 ```
 - Si no entra en modo de carga: mantén pulsado **BOOT** (IO0), pulsa **RESET** y suelta BOOT.
+- `PartitionScheme=custom` usa el `partitions.csv` de la carpeta del sketch (7 MB para la aplicación: los 493 sprites no caben en los 3 MB del esquema habitual).
 - El `-O2` importa: la opción por defecto (`-Os`) hace la inferencia más lenta.
 - Orientación: desde la propia placa, en **OPCIONES → Voltear 180** (se guarda). El valor inicial lo da `#define PN_FLIP` al inicio de `esp32_bridge.ino` (`0` = USB-C a la derecha).
 
