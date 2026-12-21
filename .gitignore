@@ -1,0 +1,20 @@
+# secretos
+secrets.h
+wifi_secrets.h
+# compilacion y temporales
+build*/
+**/build/
+__pycache__/
+*.log
+.venv/
+.tools/
+# datos pesados o con derechos de terceros (ver README)
+images/
+plush/
+csv/
+runs/
+runs_camera/
+runs_esp_screen/
+*.npz
+case/_tmp/
+.venv-flash/
