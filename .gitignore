@@ -16,5 +16,4 @@ runs/
 runs_camera/
 runs_esp_screen/
 *.npz
-case/_tmp/
 .venv-flash/

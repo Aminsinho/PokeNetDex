@@ -55,7 +55,7 @@ arduino-cli upload -p COM4 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,P
 ```
 - Si no entra en modo de carga: mantén pulsado **BOOT** (IO0), pulsa **RESET** y suelta BOOT.
 - El `-O2` importa: la opción por defecto (`-Os`) hace la inferencia más lenta.
-- Orientación: `#define PN_FLIP` al inicio de `esp32_bridge.ino`. `0` = USB-C a la derecha (la carcasa incluida); `1` = pantalla girada 180° (USB-C a la izquierda).
+- Orientación: `#define PN_FLIP` al inicio de `esp32_bridge.ino`. `0` = USB-C a la derecha; `1` = pantalla girada 180° (USB-C a la izquierda).
 
 ## 4. Grabar la ESP32-CAM
 1. Pon la ESP32-CAM **sobre su base USB (MB)** y conéctala al PC.
@@ -84,9 +84,6 @@ IO14 e IO21 están en el conector de expansión de la ES3C28P; el 5V y el GND se
 2. La cámara parpadea su LED 3 veces al arrancar.
 3. Entra en la vista en vivo: debe verse la imagen. Pulsa **Capturar** para reconocer.
 4. Diagnóstico, con la placa en tu WiFi (mira su IP en la lista de dispositivos de tu router): `http://IP_DE_LA_PLACA/status` muestra `cam_good` y `cam_bad` (paquetes correctos y erróneos); `cam_bad` debe ser 0.
-
-## 7. Montar la carcasa
-Sigue [case/README.md](../case/README.md).
 
 ## Problemas frecuentes
 | Síntoma | Causa probable |

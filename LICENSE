@@ -21,5 +21,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Alcance: esta licencia cubre el codigo (Python, firmware .ino/.h propios) y la
-documentacion. Los modelos 3D de case/ van con CC BY-NC 4.0 (case/LICENSE.md).
-Los datos y sprites de terceros (PokeAPI, Nintendo) NO estan cubiertos: ver NOTICE.md.
+documentacion. Los datos y sprites de terceros (PokeAPI, Nintendo) NO estan cubiertos: ver NOTICE.md.

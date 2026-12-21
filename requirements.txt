@@ -1,14 +1,7 @@
-# Solo para las herramientas de PC (entrenar, exportar, app de pruebas, generar la carcasa).
+# Solo para las herramientas de PC (entrenar, exportar, app de pruebas).
 # Para compilar y grabar el firmware no hace falta Python.
 numpy
 pillow
 torch          # instala la version con CUDA que corresponda a tu GPU (https://pytorch.org)
 opencv-python  # camara web (local_camera_server.py, app.py)
 pyserial
-# carcasa
-trimesh
-shapely
-manifold3d
-mapbox-earcut
-numpy-stl
-matplotlib
