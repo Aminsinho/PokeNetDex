@@ -8,6 +8,7 @@ Una **Pokédex de bolsillo que funciona sin internet**: apuntas la cámara a un 
 - **Reconoce** los 151 Pokémon de Kanto (más una clase "desconocido") a partir de la cámara, todo en el propio chip (~200 ms por inferencia).
 - **Pokédex offline**: ficha, estadísticas, tipos, ataques por juego y cadena de evolución, con navegación táctil.
 - **Mascota**: adopta un Pokémon tocando dos veces su sprite; tiene necesidades, ensucia, sube de nivel con las horas y evoluciona (estado guardado en la memoria flash).
+- **Pestaña OPCIONES** en el menú principal, con el interruptor **Voltear 180** (pantalla y táctil; se guarda y sobrevive a los reinicios).
 - **Modo suspensión**: tras 5 minutos sin tocar la pantalla se apaga la retroiluminación y baja la CPU; un toque la despierta (ese primer toque no pulsa nada) y la mascota sigue viva mientras tanto.
 - **Vista en vivo** de la cámara en la pantalla (~2,5 fotogramas/s en el modo de campo completo).
 - **Herramientas de PC**: entrenamiento con simulador de cámara, exportación a INT8 con simulación entera exacta y app de pruebas.

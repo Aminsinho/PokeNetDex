@@ -59,7 +59,7 @@ constexpr int TOUCH_SDA = 16;
 constexpr int TOUCH_SCL = 15;
 constexpr int TOUCH_RST = 18;
 constexpr uint8_t TOUCH_ADDR = 0x38;
-enum UiMode { UI_HOME, UI_LIVE, UI_RESULT, UI_PET, UI_GAME, UI_CONFIRM };
+enum UiMode { UI_HOME, UI_LIVE, UI_RESULT, UI_PET, UI_GAME, UI_CONFIRM, UI_OPTIONS };
 UiMode uiMode = UI_HOME;
 bool touchPresent = false;
 bool captureRequested = false;
@@ -70,6 +70,7 @@ unsigned long lastTouchMs = 0;
 #define PN_SLEEP_MS 300000UL  // 5 minutos
 unsigned long lastActivity = 0, sleepTimeoutMs = PN_SLEEP_MS;
 bool sleeping = false;
+bool flipped = PN_FLIP;  // pantalla girada 180 grados; se cambia en OPCIONES y se guarda en NVS
 uint8_t* jpegBuffer = nullptr;
 size_t jpegCapacity = 0;
 
@@ -316,21 +317,41 @@ void drawHome() {
   tft.setCursor(22, 66); tft.print("KANTO  -  151 ESPECIES");
   tft.setCursor(22, 78); tft.print("Reconocimiento IA sin conexion");
 
-  const char* labels[3] = {"ESCANEAR", "POKEDEX", "MASCOTA"};
-  for (int i = 0; i < 3; ++i) {
-    int y = 112 + i * 40;
-    uint16_t fill = i == 0 ? SS_RED : (i == 1 ? SS_STEEL : SS_GREEN);
-    tft.fillRoundRect(30, y, 260, 36, 10, fill);
-    tft.drawRoundRect(30, y, 260, 36, 10, i == 0 ? SS_REDD : SS_DARK);
-    tft.drawRoundRect(32, y + 2, 256, 32, 8, i == 0 ? SS_REDL : SS_BG2);
-    tft.setTextColor(SS_WHITE); printCentered(labels[i], 160, y + 10, 2);
+  const char* labels[4] = {"ESCANEAR", "POKEDEX", "MASCOTA", "OPCIONES"};
+  for (int i = 0; i < 4; ++i) {
+    int y = 110 + i * 32;
+    uint16_t fill = i == 0 ? SS_RED : (i == 1 ? SS_STEEL : (i == 2 ? SS_GREEN : SS_DARK));
+    tft.fillRoundRect(30, y, 260, 30, 10, fill);
+    tft.drawRoundRect(30, y, 260, 30, 10, i == 0 ? SS_REDD : (i == 3 ? SS_STEEL : SS_DARK));
+    tft.drawRoundRect(32, y + 2, 256, 26, 8, i == 0 ? SS_REDL : SS_BG2);
+    tft.setTextColor(SS_WHITE); printCentered(labels[i], 160, y + 8, 2);
   }
-
-  tft.setTextColor(SS_STEEL); tft.setTextSize(1);
-  tft.setCursor(8, 230);
-  tft.print(touchPresent ? "Toca una opcion" : "Touch no detectado");
-  tft.setCursor(190, 230); tft.print("INT8 en ESP32-S3");
+  if (!touchPresent) { tft.setTextColor(SS_BG2); tft.setTextSize(1); tft.setCursor(22, 90); tft.print("Touch no detectado"); }
   uiMode = UI_HOME;
+}
+
+void drawOptions() {
+  tft.setTextWrap(false);
+  tft.fillScreen(SS_BG);
+  tft.fillRect(0, 0, 320, 34, SS_DARK);
+  tft.fillRect(0, 34, 320, 3, SS_GOLD);
+  tft.setTextColor(SS_WHITE); tft.setTextSize(2); tft.setCursor(12, 10); tft.print("OPCIONES");
+  tft.fillRoundRect(14, 52, 292, 54, 10, SS_STEEL);
+  tft.drawRoundRect(14, 52, 292, 54, 10, SS_DARK);
+  tft.setTextColor(SS_WHITE); tft.setTextSize(2); tft.setCursor(26, 62); tft.print("Voltear 180");
+  tft.setTextSize(1); tft.setCursor(26, 84); tft.print("Gira la pantalla y el tactil");
+  tft.fillRoundRect(232, 66, 64, 26, 13, flipped ? SS_GREEN : SS_REDD);
+  tft.fillCircle(flipped ? 283 : 245, 79, 10, SS_WHITE);
+  tft.fillRoundRect(14, 190, 292, 40, 10, SS_RED);
+  tft.drawRoundRect(14, 190, 292, 40, 10, SS_REDD);
+  tft.setTextColor(SS_WHITE); printCentered("VOLVER", 160, 203, 2);
+  uiMode = UI_OPTIONS;
+}
+
+void setFlipped(bool f) {
+  flipped = f;
+  Preferences op; op.begin("pnopt", false); op.putBool("flip", flipped); op.end();
+  tft.setRotation(flipped ? 3 : 1);
 }
 
 // Devuelve la cadena evolutiva (hasta 3) a la que pertenece 'id'.
@@ -1248,13 +1269,13 @@ bool readTouchPoint(int& x, int& y) {
   int rawX = ((xh & 0x0F) << 8) | xl;
   int rawY = ((yh & 0x0F) << 8) | yl;
   // FT6336 reports portrait coordinates. Rotation(1) maps to 320x240.
-#if PN_FLIP
-  x = constrain(319 - rawY, 0, 319);
-  y = constrain(rawX, 0, 239);
-#else
-  x = constrain(rawY, 0, 319);
-  y = constrain(239 - rawX, 0, 239);
-#endif
+  if (flipped) {
+    x = constrain(319 - rawY, 0, 319);
+    y = constrain(rawX, 0, 239);
+  } else {
+    x = constrain(rawY, 0, 319);
+    y = constrain(239 - rawX, 0, 239);
+  }
   return true;
 }
 
@@ -1536,23 +1557,34 @@ void handleTouch() {
   if (millis() - lastTouchMs < 350) return;
   lastTouchMs = millis();
   if (uiMode == UI_HOME) {
-    if (x >= 30 && x <= 290 && y >= 110 && y <= 148) {
+    if (x >= 30 && x <= 290 && y >= 108 && y <= 140) {
       resumePcLive();
       liveFail = 0; liveReady = -1; liveDrawnSeq = liveSeq;
       drawLiveOverlay();
       lastPoll = millis();
-    } else if (x >= 30 && x <= 290 && y >= 150 && y <= 188) {
+    } else if (x >= 30 && x <= 290 && y >= 141 && y <= 172) {
       browsing = true;
       viewId = haveResult ? resultIds[0] : 0;
       dexPage = 0;
       drawEntry();
-    } else if (x >= 30 && x <= 290 && y >= 190 && y <= 228) {
+    } else if (x >= 30 && x <= 290 && y >= 205 && y <= 238) {
+      drawOptions();
+    } else if (x >= 30 && x <= 290 && y >= 173 && y <= 204) {
       if (petExists) drawPet();
       else {
         showMessage("Sin mascota", "Abre la Pokedex y toca el sprite de un Pokemon para adoptarlo.");
         delay(2500);
         drawHome();
       }
+    }
+  } else if (uiMode == UI_OPTIONS) {
+    if (y >= 190) drawHome();
+    else if (y >= 48 && y <= 110) {
+      setFlipped(!flipped);
+      drawOptions();
+      int tx, ty; unsigned long t0 = millis();
+      while (readTouchPoint(tx, ty) && millis() - t0 < 1500) delay(20);  // esperar a que levante el dedo
+      lastTouchMs = millis();
     }
   } else if (uiMode == UI_PET) {
     if (y < 26 && x >= 280) drawHome();
@@ -1755,11 +1787,8 @@ void setup() {
   // En este panel concreto la polaridad normal requiere invertir el modo
   // interno del ILI9341 (el nombre de la API es contraintuitivo).
   tft.invertDisplay(true);
-#if PN_FLIP
-  tft.setRotation(3);
-#else
-  tft.setRotation(1);
-#endif
+  { Preferences op; op.begin("pnopt", true); flipped = op.getBool("flip", PN_FLIP); op.end(); }
+  tft.setRotation(flipped ? 3 : 1);
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, HIGH);
   Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000);
@@ -1815,6 +1844,10 @@ void setup() {
     String v = server.arg("s"); if (v.length()) sleepTimeoutMs = v.toInt() * 1000UL;
     if (server.arg("now") == "1") lastActivity = millis() - sleepTimeoutMs - 1;
     server.send(200, "text/plain", String("timeout_s=") + (sleepTimeoutMs / 1000) + " sleeping=" + (sleeping ? 1 : 0));
+  });
+  server.on("/debug/flip", []() {  // ?v=0|1 cambia la orientacion (como el interruptor de OPCIONES)
+    if (server.arg("v").length()) { setFlipped(server.arg("v") == "1"); if (uiMode == UI_OPTIONS) drawOptions(); else drawHome(); }
+    server.send(200, "text/plain", String("flipped=") + (flipped ? 1 : 0));
   });
   server.on("/pet/tz", []() { String v = server.arg("v"); if (v.length()) { setenv("TZ", v.c_str(), 1); tzset(); } server.send(200, "text/plain", "ok"); });
   server.on("/pet/stats", []() {
@@ -1907,7 +1940,7 @@ void setup() {
 
 void sleepEnter() {
   if (sleeping) return;
-  if (uiMode == UI_LIVE || uiMode == UI_GAME || uiMode == UI_CONFIRM) drawHome();
+  if (uiMode == UI_LIVE || uiMode == UI_GAME || uiMode == UI_CONFIRM || uiMode == UI_OPTIONS) drawHome();
   if (petDirty) petSave();
   sleeping = true;
   analogWrite(LCD_BL, 0);

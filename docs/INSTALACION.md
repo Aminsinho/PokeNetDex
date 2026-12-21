@@ -55,7 +55,7 @@ arduino-cli upload -p COM4 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,P
 ```
 - Si no entra en modo de carga: mantén pulsado **BOOT** (IO0), pulsa **RESET** y suelta BOOT.
 - El `-O2` importa: la opción por defecto (`-Os`) hace la inferencia más lenta.
-- Orientación: `#define PN_FLIP` al inicio de `esp32_bridge.ino`. `0` = USB-C a la derecha; `1` = pantalla girada 180° (USB-C a la izquierda).
+- Orientación: desde la propia placa, en **OPCIONES → Voltear 180** (se guarda). El valor inicial lo da `#define PN_FLIP` al inicio de `esp32_bridge.ino` (`0` = USB-C a la derecha).
 
 ## 4. Grabar la ESP32-CAM
 1. Pon la ESP32-CAM **sobre su base USB (MB)** y conéctala al PC.
