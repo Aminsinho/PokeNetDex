@@ -26,7 +26,7 @@
 #define CAM_RX_PIN 13
 #define CAM_TX_PIN 14
 #define CAM_BAUD 3000000
-#define CAM_ROT_DEFAULT 1   // giro de la imagen: 0=ninguno, 1=90 horario, 2=180, 3=90 antihorario (el S3 lo cambia con la orden 'R')
+#define CAM_ROT_DEFAULT 3   // giro de la imagen: 0=ninguno, 1=90 horario, 2=180, 3=90 antihorario (el S3 lo cambia con la orden 'R')
 #define CAM_SIZE_DEFAULT 1  // framesize_t: 1=QQVGA 160x120, 6=QVGA, 9=VGA, ... (el S3 puede cambiarlo con la orden 'S')
 
 // --- pines AI-Thinker ESP32-CAM ---

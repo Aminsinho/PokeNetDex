@@ -51,7 +51,7 @@ const char* PC_RESUME_URL = "http://" PN_PC_IP ":8765/resume";
 #define PN_CAM_SIZE 10  // framesize de la ESP32-CAM: 1=QQVGA (recorta mucho, zoom), 6=QVGA, 9=VGA, 10=SVGA (campo completo del sensor)
 void camSetSize(int n);
 void camSetRot(int r);
-int camRot = 1;  // giro de la camara (0..3 x 90 grados horario), guardado en NVS; la ESP32-CAM va montada girada
+int camRot = 3;  // giro de la camara (0..3 x 90 grados horario), guardado en NVS; la ESP32-CAM va montada girada
 
 // LCDWiki ES3C28P / ES3N28P: ILI9341V, 240x320, capacitive touch.
 constexpr int LCD_CS = 10;
@@ -1834,7 +1834,7 @@ void setup() {
   // En este panel concreto la polaridad normal requiere invertir el modo
   // interno del ILI9341 (el nombre de la API es contraintuitivo).
   tft.invertDisplay(true);
-  { Preferences op; op.begin("pnopt", true); flipped = op.getBool("flip", PN_FLIP); camRot = op.getUChar("rot", 1) & 3; op.end(); }
+  { Preferences op; op.begin("pnopt", true); flipped = op.getBool("flip", PN_FLIP); camRot = op.getUChar("rot", 3) & 3; op.end(); }
   tft.setRotation(flipped ? 3 : 1);
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, HIGH);
