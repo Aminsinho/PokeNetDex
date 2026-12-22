@@ -50,6 +50,8 @@ const char* PC_RESUME_URL = "http://" PN_PC_IP ":8765/resume";
 #define PN_FLIP 0
 #define PN_CAM_SIZE 10  // framesize de la ESP32-CAM: 1=QQVGA (recorta mucho, zoom), 6=QVGA, 9=VGA, 10=SVGA (campo completo del sensor)
 void camSetSize(int n);
+void camSetRot(int r);
+int camRot = 1;  // giro de la camara (0..3 x 90 grados horario), guardado en NVS; la ESP32-CAM va montada girada
 
 // LCDWiki ES3C28P / ES3N28P: ILI9341V, 240x320, capacitive touch.
 constexpr int LCD_CS = 10;
@@ -120,7 +122,7 @@ bool pcCaptureReady() {
 
 void resumePcLive() {
 #if PN_CAM_UART
-  camSetSize(PN_CAM_SIZE);
+  camSetSize(PN_CAM_SIZE); camSetRot(camRot);
   return;
 #endif
   WiFiClient client; HTTPClient http;
@@ -345,6 +347,12 @@ void drawOptions() {
   tft.setTextSize(1); tft.setCursor(26, 84); tft.print("Gira la pantalla y el tactil");
   tft.fillRoundRect(232, 66, 64, 26, 13, flipped ? SS_GREEN : SS_REDD);
   tft.fillCircle(flipped ? 283 : 245, 79, 10, SS_WHITE);
+  tft.fillRoundRect(14, 116, 292, 54, 10, SS_STEEL);
+  tft.drawRoundRect(14, 116, 292, 54, 10, SS_DARK);
+  tft.setTextColor(SS_WHITE); tft.setTextSize(2); tft.setCursor(26, 126); tft.print("Girar camara");
+  tft.setTextSize(1); tft.setCursor(26, 148); tft.print("Toca para cambiar el giro");
+  tft.fillRoundRect(232, 130, 64, 26, 13, SS_DARK);
+  tft.setTextColor(SS_WHITE); printCentered(camRot == 0 ? "0" : camRot == 1 ? "90" : camRot == 2 ? "180" : "270", 264, 137, 2);
   tft.fillRoundRect(14, 190, 292, 40, 10, SS_RED);
   tft.drawRoundRect(14, 190, 292, 40, 10, SS_REDD);
   tft.setTextColor(SS_WHITE); printCentered("VOLVER", 160, 203, 2);
@@ -1351,6 +1359,12 @@ static bool camRead(uint8_t* dst, size_t n, uint32_t timeoutMs) {
   }
   return true;
 }
+void camSetRot(int r) {
+  if (!camUartMux) return;
+  xSemaphoreTake(camUartMux, portMAX_DELAY);
+  Serial1.write((uint8_t)'R'); Serial1.write((uint8_t)(r & 3));
+  xSemaphoreGive(camUartMux);
+}
 void camSetSize(int n) {
   if (!camUartMux) return;
   xSemaphoreTake(camUartMux, portMAX_DELAY);
@@ -1477,7 +1491,7 @@ void liveTask(void* arg) {
     if (slot == 1) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }  // un solo enlace serie
     if (slot == 0 && uiMode == UI_LIVE) {  // la camara arranca en tamano pequeno (zoom): se lo recordamos de vez en cuando
       static uint32_t lastSz = 0;
-      if (millis() - lastSz > 3000) { lastSz = millis(); camSetSize(PN_CAM_SIZE); }
+      if (millis() - lastSz > 3000) { lastSz = millis(); camSetSize(PN_CAM_SIZE); camSetRot(camRot); }
     }
 #endif
     if (uiMode != UI_LIVE || livePause || !liveBuf[0]) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
@@ -1593,6 +1607,17 @@ void handleTouch() {
     }
   } else if (uiMode == UI_OPTIONS) {
     if (y >= 190) drawHome();
+    else if (y >= 114 && y < 174) {
+      camRot = (camRot + 1) & 3;
+      { Preferences op; op.begin("pnopt", false); op.putUChar("rot", camRot); op.end(); }
+#if PN_CAM_UART
+      camSetRot(camRot);
+#endif
+      drawOptions();
+      int tx, ty; unsigned long t0 = millis();
+      while (readTouchPoint(tx, ty) && millis() - t0 < 1500) delay(20);
+      lastTouchMs = millis();
+    }
     else if (y >= 48 && y <= 110) {
       setFlipped(!flipped);
       drawOptions();
@@ -1809,7 +1834,7 @@ void setup() {
   // En este panel concreto la polaridad normal requiere invertir el modo
   // interno del ILI9341 (el nombre de la API es contraintuitivo).
   tft.invertDisplay(true);
-  { Preferences op; op.begin("pnopt", true); flipped = op.getBool("flip", PN_FLIP); op.end(); }
+  { Preferences op; op.begin("pnopt", true); flipped = op.getBool("flip", PN_FLIP); camRot = op.getUChar("rot", 1) & 3; op.end(); }
   tft.setRotation(flipped ? 3 : 1);
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, HIGH);
@@ -1923,6 +1948,14 @@ void setup() {
     xSemaphoreGive(camUartMux);
     server.send(200, "text/plain", "ok");
   });
+  server.on("/debug/rot", []() {  // ?v=0..3 giro de la camara (se guarda)
+    if (server.hasArg("v")) { camRot = server.arg("v").toInt() & 3; Preferences op; op.begin("pnopt", false); op.putUChar("rot", camRot); op.end();
+#if PN_CAM_UART
+      camSetRot(camRot);
+#endif
+    }
+    server.send(200, "text/plain", String("rot=") + camRot);
+  });
   server.on("/debug/cmd", []() {  // ?c=X&v=10 (XCLK MHz)  ?c=N&v=2 (fb_count)  : ordenes de un byte con parametro
     if (!server.hasArg("c") || !server.hasArg("v")) { server.send(400, "text/plain", "c y v"); return; }
     xSemaphoreTake(camUartMux, portMAX_DELAY);
@@ -1954,7 +1987,7 @@ void setup() {
   Serial1.begin(CAM_BAUD, SERIAL_8N1, CAM_RX, CAM_TX);
   uart_set_rx_full_threshold(UART_NUM_1, 40);  // aviso temprano: el FIFO fisico es de 128 B y a 3 Mbaud se llena en 0,4 ms
   camUartMux = xSemaphoreCreateMutex();
-  camSetSize(PN_CAM_SIZE);
+  camSetSize(PN_CAM_SIZE); camSetRot(camRot);
 #endif
   xTaskCreatePinnedToCore(liveTask, "live0", 8192, (void*)0, 1, nullptr, 0);
   xTaskCreatePinnedToCore(liveTask, "live1", 8192, (void*)1, 1, nullptr, 0);

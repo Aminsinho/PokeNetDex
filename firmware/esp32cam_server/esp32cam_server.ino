@@ -26,6 +26,7 @@
 #define CAM_RX_PIN 13
 #define CAM_TX_PIN 14
 #define CAM_BAUD 3000000
+#define CAM_ROT_DEFAULT 1   // giro de la imagen: 0=ninguno, 1=90 horario, 2=180, 3=90 antihorario (el S3 lo cambia con la orden 'R')
 #define CAM_SIZE_DEFAULT 1  // framesize_t: 1=QQVGA 160x120, 6=QVGA, 9=VGA, ... (el S3 puede cambiarlo con la orden 'S')
 
 // --- pines AI-Thinker ESP32-CAM ---
@@ -69,6 +70,25 @@ static volatile bool hiRes = false;
 static volatile int streamDram = 0, streamFb = 2;  // pruebas: /cfg?dram=1&fb=1  // true solo durante /stream.mjpg (QVGA en PSRAM)
 static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 
+static volatile int camRot = CAM_ROT_DEFAULT;
+static uint8_t* rotBuf;  // 160x120 RGB565 ya girado y recortado a 4:3 (campo central del retrato)
+// Gira el fotograma 160x120 del sensor. Con 90/270 el resultado es un retrato 120x160; se recorta su centro 120x90 y se
+// escala a 160x120 para que la pantalla (apaisada) lo vea derecho.
+static void rotateFrame(const uint8_t* f) {
+  const int rot = camRot;
+  for (int y = 0; y < FH; ++y)
+    for (int x = 0; x < FW; ++x) {
+      int sr, sc;  // fila/columna en el sensor
+      if (rot == 2) { sr = FH - 1 - y; sc = FW - 1 - x; }
+      else {
+        int u = x * 120 / FW, v = 35 + y * 90 / FH;  // columna/fila en el retrato 120x160
+        if (rot == 1) { sr = 119 - u; sc = v; } else { sr = u; sc = 159 - v; }
+      }
+      const uint8_t* p = f + ((size_t)sr * FW + sc) * 2;
+      uint8_t* o = rotBuf + ((size_t)y * FW + x) * 2;
+      o[0] = p[0]; o[1] = p[1];
+    }
+}
 static inline void px(const uint8_t* f, int x, int y, int& r, int& g, int& b) {
   const uint8_t* p = f + (y * FW + x) * 2;
   uint16_t v = ((uint16_t)p[0] << 8) | p[1];  // el sensor entrega el byte alto primero
@@ -76,7 +96,9 @@ static inline void px(const uint8_t* f, int x, int y, int& r, int& g, int& b) {
 }
 
 // Convierte un fotograma RGB565 320x240 en los tres formatos que sirve el PC.
-static void convert(const uint8_t* f) {
+static void convert(const uint8_t* raw) {
+  const uint8_t* f = raw;
+  if (camRot) { rotateFrame(raw); f = rotBuf; }
   uint8_t *tl = tmpA, *tc = tmpA + LIVE_SZ, *t8 = tmpA + LIVE_SZ + CAP_N;
   // live: 160x120 -> primeras 101 filas, RGB332 + Bayer 4x4
 #if CAM_UART_MODE
@@ -100,7 +122,13 @@ static void convert(const uint8_t* f) {
       int xa = x * FH / CAP, xb = max((x + 1) * FH / CAP, xa + 1);
       int r = 0, g = 0, b = 0, n = 0, rr, gg, bb;
       for (int yy = ya; yy < yb; ++yy)
-        for (int xx = xa; xx < xb; ++xx) { px(f, x0 + xx, yy, rr, gg, bb); r += rr; g += gg; b += bb; ++n; }
+        for (int xx = xa; xx < xb; ++xx) {
+          int sx = x0 + xx, sy = yy;  // cuadrado central 120x120 del sensor, girado igual que el visor
+          if (camRot == 1) { sx = x0 + yy; sy = 119 - xx; }
+          else if (camRot == 3) { sx = x0 + 119 - yy; sy = xx; }
+          else if (camRot == 2) { sx = x0 + 119 - xx; sy = 119 - yy; }
+          px(raw, sx, sy, rr, gg, bb); r += rr; g += gg; b += bb; ++n;
+        }
       tc[0 * CAP * CAP + y * CAP + x] = r / n;
       tc[1 * CAP * CAP + y * CAP + x] = g / n;
       tc[2 * CAP * CAP + y * CAP + x] = b / n;
@@ -427,6 +455,7 @@ static void runUartMode() {
       else if (c == 'X') { uint32_t t = millis(); while (!Serial1.available() && millis() - t < 50) delay(1); if (Serial1.available()) tXclk = Serial1.read(); }
       else if (c == 'N') { uint32_t t = millis(); while (!Serial1.available() && millis() - t < 50) delay(1); if (Serial1.available()) streamFb = Serial1.read(); }
       else if (c == 'S') { uint32_t t = millis(); while (!Serial1.available() && millis() - t < 50) delay(1); if (Serial1.available()) reqSize = Serial1.read(); }
+      else if (c == 'R') { uint32_t t = millis(); while (!Serial1.available() && millis() - t < 50) delay(1); if (Serial1.available()) camRot = Serial1.read() & 3; }
       else if (c == 'F') digitalWrite(FLASH_LED_PIN, HIGH);
       else if (c == 'f') digitalWrite(FLASH_LED_PIN, LOW);
     } else delay(1);
@@ -443,7 +472,7 @@ void setup() {
   pinMode(FLASH_LED_PIN, OUTPUT); digitalWrite(FLASH_LED_PIN, LOW);
   bufMux = xSemaphoreCreateMutex();
   camMux = xSemaphoreCreateMutex();
-  liveBuf = palloc(LIVE_SZ); cap64Buf = palloc(CAP_N); rgb80Buf = palloc(RGB80_N); tmpA = palloc(LIVE_SZ + CAP_N + RGB80_N);
+  rotBuf = palloc(FW * FH * 2); liveBuf = palloc(LIVE_SZ); cap64Buf = palloc(CAP_N); rgb80Buf = palloc(RGB80_N); tmpA = palloc(LIVE_SZ + CAP_N + RGB80_N);
 #if CAM_UART_MODE
   runUartMode();
 #endif
